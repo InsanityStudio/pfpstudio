@@ -5,20 +5,20 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Scratch PFP Generator</title>
 <style>
-  :root{ --bg:#0b0b0d; --panel:#121215; --line:#26262c; --text:#ececf0; --mute:#80808c; --accent:#fff; }
+  :root{ --bg:#000000; --panel:#121215; --line:#26262c; --text:#ececf0; --mute:#80808c; --accent:#fff; }
   *{box-sizing:border-box}
   html,body{margin:0;height:100%}
   body{
     background:var(--bg); color:var(--text);
-    font:15px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    font:15px/1.5 "Helvetica Neue",Helvetica,Arial,sans-serif;
     display:flex; align-items:center; justify-content:center; padding:24px;
   }
   main{width:100%; max-width:420px; display:flex; flex-direction:column; align-items:center; gap:20px}
   .result{width:100%}
   body{cursor:pointer; user-select:none}
   .start{text-align:center; padding:0 8px}
-  .start h1{margin:0 0 10px; font-size:clamp(28px,6vw,44px); font-weight:650; letter-spacing:-.02em}
-  .start p{margin:0; color:var(--mute); font-size:clamp(14px,2.4vw,17px)}
+  .start h1{margin:0 0 8px; font-size:clamp(18px,4.5vw,26px); font-weight:500; letter-spacing:-.01em; white-space:nowrap}
+  .start p{margin:0; color:var(--mute); font-size:clamp(12px,2.8vw,15px)}
   .start.err p{color:#ff7a7a}
 
   .result{display:none; flex-direction:column; gap:14px}
@@ -35,7 +35,7 @@
   .meta{color:var(--mute); font-size:13px; white-space:nowrap}
   .row{display:flex; gap:8px}
   .btn{
-    font:500 14px inherit; font-family:inherit; border-radius:10px; padding:10px 16px; cursor:pointer;
+    font:500 14px "Helvetica Neue",Helvetica,Arial,sans-serif; border-radius:10px; padding:10px 16px; cursor:pointer;
     border:1px solid var(--line); background:transparent; color:var(--text); transition:.15s;
   }
   .btn:hover{border-color:#55555f}
