@@ -5,7 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Scratch PFP Studio</title>
 <style>
-  :root{ --bg:#000000; --panel:#121215; --line:#26262c; --text:#ececf0; --mute:#80808c; --dim:#55555f; --accent:#fff; }
+  :root{ --bg:#000000; --panel:#121215; --line:#26262c; --text:#ececf0; --mute:#80808c; --dim:#55555f; --accent:#fff; --on-accent:#000; --hover:#0a0a0c; }
+  body.bgw{ --bg:#ffffff; --line:#dcdce3; --text:#16161a; --mute:#6c6c78; --dim:#a2a2ae; --accent:#000; --on-accent:#fff; --hover:#f4f4f7; }
+  body, body *{ transition:background-color .45s ease, color .45s ease, border-color .45s ease; }
   *{box-sizing:border-box}
   html,body{margin:0;height:100%}
   body{
@@ -30,7 +32,7 @@
     padding:0 24px; transition:background .15s; outline:none;
   }
   .half + .half{border-left:1px solid var(--line)}
-  .half:hover,.half:focus-visible{background:#0a0a0c}
+  .half:hover,.half:focus-visible{background:var(--hover)}
   .half h2{margin:0 0 8px; font-size:clamp(18px,3.4vw,26px); font-weight:500; letter-spacing:-.01em}
   .half p{margin:0; color:var(--mute); font-size:clamp(12px,2.2vw,15px)}
   .half.err p{color:#ff7a7a}
@@ -44,9 +46,7 @@
   body.thumb main{max-width:560px}
   .result{display:none; flex-direction:column; gap:10px; width:100%}
   .result.show{display:flex}
-  :root{ --pvbg:#000000; }
-  body.bgw{ --pvbg:#ffffff; }
-  .preview-wrap{width:100%; max-width:420px; align-self:center; aspect-ratio:1; border-radius:14px; overflow:hidden; border:1px solid var(--line); background:var(--pvbg)}
+  .preview-wrap{width:100%; max-width:420px; align-self:center; aspect-ratio:1; border-radius:14px; overflow:hidden; border:1px solid var(--line); background:var(--bg)}
   #preview,#gifprev{display:block; width:100%; height:100%}
 
   .thumbs{display:none; gap:14px; align-items:flex-end}
@@ -55,11 +55,12 @@
   .pv[data-t="studio"]{flex:200 1 0}
   .pv[data-t="profile"]{flex:170 1 0}
   .pv[data-t="stuff"]{flex:100 1 0}
-  .box{width:100%; border:1px solid var(--line); border-radius:8px; overflow:hidden; background:var(--pvbg)}
+  .box{width:100%; border:1px solid var(--line); border-radius:8px; overflow:hidden; background:var(--bg)}
   .pv[data-t="studio"] .box{aspect-ratio:20/13}
   .pv[data-t="profile"] .box{aspect-ratio:17/10}
   .pv[data-t="stuff"] .box{aspect-ratio:4/3}
   .box > *{display:block; width:100%; height:100%}
+  .ratio{font-size:11px; color:var(--dim); text-align:center; letter-spacing:.02em}
   .lab{font-size:12px; color:var(--mute); text-align:center; white-space:nowrap}
   .pv.on .lab{color:var(--text)}
 
@@ -85,7 +86,7 @@
     font:500 14px "Helvetica Neue",Helvetica,Arial,sans-serif; border-radius:10px; padding:10px 16px; cursor:pointer;
     border:1px solid var(--line); background:transparent; color:var(--text); transition:.15s;
   }
-  .btn.primary{background:var(--accent); color:#000; border-color:var(--accent); flex:1; font-weight:600}
+  .btn.primary{background:var(--accent); color:var(--on-accent); border-color:var(--accent); flex:1; font-weight:600}
   .btn.primary:hover{opacity:.88}
   .global-over{position:fixed; inset:0; border:2px dashed #8a8a96; background:rgba(255,255,255,.04); display:none; pointer-events:none; z-index:9}
   .global-over.show{display:block}
@@ -112,9 +113,9 @@
     <div class="preview-wrap" id="pwrap"><canvas id="preview" width="500" height="500"></canvas><img id="gifprev" alt="" hidden></div>
 
     <div class="thumbs" id="thumbs">
-      <div class="pv" data-t="studio"><div class="box"></div><div class="lab">Studio page</div></div>
-      <div class="pv" data-t="profile"><div class="box"></div><div class="lab">Profile page</div></div>
-      <div class="pv" data-t="stuff"><div class="box"></div><div class="lab">My Stuff</div></div>
+      <div class="pv" data-t="studio"><div class="ratio">20:13</div><div class="box"></div><div class="lab">Studio page</div></div>
+      <div class="pv" data-t="profile"><div class="ratio">17:10</div><div class="box"></div><div class="lab">Profile page</div></div>
+      <div class="pv" data-t="stuff"><div class="ratio">4:3</div><div class="box"></div><div class="lab">My Stuff</div></div>
     </div>
     <div class="pfps" id="pfps"></div>
     <div class="seg show" id="bgs" role="group" aria-label="Preview background">
@@ -478,7 +479,8 @@
       box.append(el);
       const lab = document.createElement('div'); lab.className = 'lab'; lab.textContent = name;
       const sp = document.createElement('span'); sp.textContent = px + 'px'; lab.append(sp);
-      pp.append(box, lab);
+      const ratio = document.createElement('div'); ratio.className = 'ratio'; ratio.textContent = '1:1';
+      pp.append(ratio, box, lab);
       return pp;
     }));
   }
