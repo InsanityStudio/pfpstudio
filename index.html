@@ -182,8 +182,9 @@
   document.addEventListener('click', e => {
     if (e.target.closest('button, input, a')) return;
     if (e.target.closest('main')) return;   // the middle pane never uploads; click the empty space beside it
+    if (current) { goHome(); return; }       // empty space beside the result pane goes back to the homepage
     const h = halfOf(e.target);
-    pendingPurpose = h ? h.dataset.purpose : (current ? purpose : lastPurpose);
+    pendingPurpose = h ? h.dataset.purpose : lastPurpose;
     fileInput.click();
   });
   split.addEventListener('keydown', e => {
@@ -191,12 +192,13 @@
   });
   fileInput.addEventListener('change', () => { if (fileInput.files[0]) handleFile(fileInput.files[0], pendingPurpose); fileInput.value = ''; });
 
-  $('home').addEventListener('click', () => {
+  function goHome() {
     gifToken++; rToken++;
     current = null; result.classList.remove('show'); document.body.classList.remove('thumb');
     split.hidden = false; setStatus('');
     document.querySelectorAll('.half').forEach(h => { h.classList.remove('err'); h.querySelector('p').textContent = 'Upload, drag or paste an image or vector'; });
-  });
+  }
+  $('home').addEventListener('click', goHome);
 
   let dragDepth = 0;
   const gover = $('gover');
