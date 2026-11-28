@@ -42,7 +42,7 @@
   }
 
   /* Result */
-  main{width:100%; max-width:520px; display:flex; flex-direction:column; align-items:center}
+  main{cursor:default; width:100%; max-width:520px; display:flex; flex-direction:column; align-items:center}
   body.thumb main{max-width:560px}
   .result{display:none; flex-direction:column; gap:10px; width:100%}
   .result.show{display:flex}
@@ -181,6 +181,7 @@
   document.addEventListener('pointermove', e => { const h = halfOf(e.target); if (h) lastPurpose = h.dataset.purpose; });
   document.addEventListener('click', e => {
     if (e.target.closest('button, input, a')) return;
+    if (e.target.closest('main')) return;   // the middle pane never uploads; click the empty space beside it
     const h = halfOf(e.target);
     pendingPurpose = h ? h.dataset.purpose : (current ? purpose : lastPurpose);
     fileInput.click();
@@ -271,7 +272,6 @@
       fnameEl.textContent = item.name;
       setStatus('');
       await render();
-      await download(true);
     } catch (err) {
       console.error(err);
       showError(err.message || 'Could not read that image.');
