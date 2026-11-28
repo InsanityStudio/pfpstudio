@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Scratch PFP Generator</title>
+<title>Scratch PFP Converter</title>
 <style>
   :root{ --bg:#000000; --panel:#121215; --line:#26262c; --text:#ececf0; --mute:#80808c; --accent:#fff; }
   *{box-sizing:border-box}
@@ -29,7 +29,8 @@
     background-image:linear-gradient(45deg,#222227 25%,transparent 25%,transparent 75%,#222227 75%),linear-gradient(45deg,#222227 25%,transparent 25%,transparent 75%,#222227 75%);
     background-size:16px 16px; background-position:0 0,8px 8px;
   }
-  #preview{display:block; width:100%; height:100%}
+  #preview,#gifprev{display:block; width:100%; height:100%}
+  [hidden]{display:none!important}
   .line{display:flex; align-items:baseline; gap:12px; min-width:0}
   .fname{flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:500}
   .meta{color:var(--mute); font-size:13px; white-space:nowrap}
@@ -57,13 +58,13 @@
 <body>
 <main>
   <div class="start" id="drop">
-    <h1>Scratch PFP Generator</h1>
+    <h1>Scratch PFP Converter</h1>
     <p id="startmsg">Upload, drag or paste an image or vector</p>
   </div>
   <input class="sr" id="file" type="file" accept="image/*,.svg" tabindex="-1">
 
   <section class="result" id="result" aria-live="polite">
-    <div class="preview-wrap"><canvas id="preview" width="500" height="500"></canvas></div>
+    <div class="preview-wrap"><canvas id="preview" width="500" height="500"></canvas><img id="gifprev" alt="" hidden></div>
     <div class="line"><span class="fname" id="fname"></span>
       <div class="seg" id="seg" role="group" aria-label="Fit mode">
       <button type="button" data-mode="fill" aria-pressed="true">Fill</button>
@@ -72,7 +73,7 @@
       <span class="meta" id="meta"></span></div>
     <div class="status" id="status"></div>
     <div class="row">
-      <button class="btn primary" id="dl" type="button">Download PNG</button>
+      <button class="btn primary" id="dl" type="button">Download</button>
     </div>
   </section>
 </main>
@@ -84,6 +85,7 @@
   const $ = id => document.getElementById(id);
   const drop = $('drop'), fileInput = $('file'), result = $('result'), canvas = $('preview');
   const ctx = canvas.getContext('2d');
+  const gifprev = $('gifprev');
   const fnameEl = $('fname'), metaEl = $('meta'), statusEl = $('status'), seg = $('seg');
   let current = null;
   let mode = 'fill';
@@ -150,14 +152,16 @@
       const base = (file.name || 'image').replace(/\.[^.]+$/, '') || 'image';
       let item;
       if (isSvgFile(file)) item = await loadSvg(await file.text());
+      else if (file.type === 'image/gif' || /\.gif$/i.test(file.name || '')) item = await loadGif(file);
       else if (file.type.startsWith('image/') || /\.(png|jpe?g|webp|gif|bmp|avif)$/i.test(file.name || '')) item = await loadRaster(file);
       else throw new Error('Unsupported file. Use SVG, PNG, JPG or WEBP.');
       item.base = base; item.name = file.name || base;
       current = item;
       drop.style.display = 'none';
       result.classList.add('show');
-      seg.classList.toggle('show', item.kind === 'raster');
-      render();
+      seg.classList.toggle('show', item.kind !== 'svg');
+      canvas.hidden = item.kind === 'gif'; gifprev.hidden = item.kind !== 'gif';
+      await render();
       fnameEl.textContent = item.name;
       metaEl.textContent = `${Math.round(item.w)}×${Math.round(item.h)} → 500×500`;
       setStatus('');
@@ -238,6 +242,71 @@
     } finally { setTimeout(() => URL.revokeObjectURL(url), 1000); }
   }
 
+
+  const CDN_GIFUCT = 'https://cdn.jsdelivr.net/npm/gifuct-js@2.1.2/+esm';
+  const CDN_GIFENC = 'https://cdn.jsdelivr.net/npm/gifenc@1.0.3/dist/gifenc.esm.js';
+
+  // GIFs stay GIFs: decode every frame, resize each to 500x500, re-encode.
+  async function loadGif(file) {
+    try {
+      const { parseGIF, decompressFrames } = await import(CDN_GIFUCT);
+      const gif = parseGIF(await file.arrayBuffer());
+      const raw = decompressFrames(gif, true);
+      const W = gif.lsd.width, H = gif.lsd.height;
+      const comp = document.createElement('canvas'); comp.width = W; comp.height = H;
+      const cx = comp.getContext('2d', { willReadFrequently: true });
+      const tmp = document.createElement('canvas'), tx = tmp.getContext('2d');
+      const frames = [];
+      let prevDisposal = 0, prevDims = null, snapshot = null;
+      for (const f of raw) {
+        if (prevDisposal === 2 && prevDims) cx.clearRect(prevDims.left, prevDims.top, prevDims.width, prevDims.height);
+        else if (prevDisposal === 3 && snapshot) cx.putImageData(snapshot, 0, 0);
+        if (f.disposalType === 3) snapshot = cx.getImageData(0, 0, W, H);
+        const d = f.dims;
+        tmp.width = d.width; tmp.height = d.height;
+        tx.putImageData(new ImageData(f.patch, d.width, d.height), 0, 0);
+        cx.drawImage(tmp, d.left, d.top);
+        const copy = document.createElement('canvas'); copy.width = W; copy.height = H;
+        copy.getContext('2d').drawImage(comp, 0, 0);
+        frames.push({ canvas: copy, delay: Math.max(20, f.delay || 100) });
+        prevDisposal = f.disposalType; prevDims = d;
+      }
+      if (!frames.length) throw new Error('empty gif');
+      return { kind: 'gif', frames, w: W, h: H };
+    } catch (e) {
+      console.error(e);
+      setStatus('GIF animation could not be processed here, so the first frame was exported as PNG.', 'warn');
+      return loadRaster(file);
+    }
+  }
+
+  let gifToken = 0;
+  async function renderGif() {
+    const token = ++gifToken;
+    setStatus('Resizing GIF…');
+    const { GIFEncoder, quantize, applyPalette } = await import(CDN_GIFENC);
+    const enc = GIFEncoder();
+    const oc = document.createElement('canvas'); oc.width = oc.height = SIZE;
+    const ox = oc.getContext('2d', { willReadFrequently: true });
+    for (const f of current.frames) {
+      if (token !== gifToken) return;
+      ox.clearRect(0, 0, SIZE, SIZE);
+      drawFitted(ox, f.canvas, f.canvas.width, f.canvas.height);
+      const data = ox.getImageData(0, 0, SIZE, SIZE).data;
+      const palette = quantize(data, 256, { format: 'rgba4444', oneBitAlpha: true });
+      const index = applyPalette(data, palette, 'rgba4444');
+      const ti = palette.findIndex(c => c[3] === 0);
+      enc.writeFrame(index, SIZE, SIZE, { palette, delay: f.delay, transparent: ti >= 0, transparentIndex: ti >= 0 ? ti : 0, dispose: 2 });
+      await new Promise(r => setTimeout(r));
+    }
+    if (token !== gifToken) return;
+    enc.finish();
+    current.outBlob = new Blob([enc.bytes()], { type: 'image/gif' });
+    const old = gifprev.src; gifprev.src = URL.createObjectURL(current.outBlob);
+    if (old && old.startsWith('blob:')) URL.revokeObjectURL(old);
+    setStatus('');
+  }
+
   function loadImage(url) {
     return new Promise((res, rej) => {
       const img = new Image();
@@ -248,17 +317,12 @@
   }
 
   // ---------- Render ----------
-  function render() {
-    if (!current) return;
-    ctx.clearRect(0, 0, SIZE, SIZE);
-    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
-    const { img } = current;
-    if (current.kind === 'svg') { ctx.drawImage(img, 0, 0, SIZE, SIZE); return; }
-    const w = img.naturalWidth, h = img.naturalHeight;
+  function drawFitted(c, img, w, h) {
+    c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high';
     let sx = 0, sy = 0, sw = w, sh = h, dx = 0, dy = 0, dw, dh;
     if (mode === 'fill') {
-      const s = Math.min(w, h);
-      sx = (w - s) / 2; sy = (h - s) / 2; sw = sh = s; dw = dh = SIZE;
+      const m = Math.min(w, h);
+      sx = (w - m) / 2; sy = (h - m) / 2; sw = sh = m; dw = dh = SIZE;
     } else {
       const k = Math.min(SIZE / w, SIZE / h);
       dw = Math.max(1, Math.round(w * k)); dh = Math.max(1, Math.round(h * k));
@@ -267,12 +331,22 @@
     let src = img;
     while (sw / 2 >= dw && sh / 2 >= dh) {
       const nw = Math.ceil(sw / 2), nh = Math.ceil(sh / 2);
-      const c = document.createElement('canvas'); c.width = nw; c.height = nh;
-      const cc = c.getContext('2d'); cc.imageSmoothingQuality = 'high';
-      cc.drawImage(src, sx, sy, sw, sh, 0, 0, nw, nh);
-      src = c; sx = 0; sy = 0; sw = nw; sh = nh;
+      const t = document.createElement('canvas'); t.width = nw; t.height = nh;
+      const tc = t.getContext('2d'); tc.imageSmoothingQuality = 'high';
+      tc.drawImage(src, sx, sy, sw, sh, 0, 0, nw, nh);
+      src = t; sx = 0; sy = 0; sw = nw; sh = nh;
     }
-    ctx.drawImage(src, sx, sy, sw, sh, dx, dy, dw, dh);
+    c.drawImage(src, sx, sy, sw, sh, dx, dy, dw, dh);
+  }
+
+  async function render() {
+    if (!current) return;
+    if (current.kind === 'gif') { try { await renderGif(); } catch (e) { console.error(e); setStatus('Could not resize this GIF.', 'err'); } return; }
+    ctx.clearRect(0, 0, SIZE, SIZE);
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+    const { img } = current;
+    if (current.kind === 'svg') { ctx.drawImage(img, 0, 0, SIZE, SIZE); return; }
+    drawFitted(ctx, img, img.naturalWidth, img.naturalHeight);
   }
 
   seg.addEventListener('click', e => {
@@ -288,16 +362,17 @@
 
   async function download(auto) {
     if (!current) return;
-    const blob = await new Promise(r => canvas.toBlob(r, 'image/png'));
-    if (!blob) { setStatus('Could not create the PNG.', 'err'); return; }
-    const filename = `${current.base}-500x500.png`;
+    const isGif = current.kind === 'gif';
+    const blob = isGif ? current.outBlob : await new Promise(r => canvas.toBlob(r, 'image/png'));
+    if (!blob) { if (!isGif) setStatus('Could not create the PNG.', 'err'); return; }
+    const filename = `${current.base}-500x500.${isGif ? 'gif' : 'png'}`;
     if (downloads) {
       try {
         await downloads.save({ filename, data: blob });
         setStatus('');
         return;
       } catch (e) {
-        if (e && e.code === 'declined') { setStatus('Cancelled. Press Download PNG to save.', 'warn'); return; }
+        if (e && e.code === 'declined') { setStatus('Cancelled. Press Download to save.', 'warn'); return; }
         if (e && e.code === 'host_unavailable') { setStatus('This view cannot save files. Open in a browser.', 'err'); return; }
       }
     }
@@ -309,7 +384,7 @@
       setTimeout(() => URL.revokeObjectURL(url), 5000);
       setStatus('');
     } catch (e) {
-      setStatus('Download blocked. Press Download PNG.', 'warn');
+      setStatus('Download blocked. Press Download.', 'warn');
     }
   }
 })();
