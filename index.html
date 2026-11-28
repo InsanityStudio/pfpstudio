@@ -40,16 +40,13 @@
   }
 
   /* Result */
-  main{width:100%; max-width:420px; display:flex; flex-direction:column; align-items:center}
+  main{width:100%; max-width:520px; display:flex; flex-direction:column; align-items:center}
   body.thumb main{max-width:560px}
   .result{display:none; flex-direction:column; gap:10px; width:100%}
   .result.show{display:flex}
-  .checker{
-    background-color:#1a1a1e;
-    background-image:linear-gradient(45deg,#222227 25%,transparent 25%,transparent 75%,#222227 75%),linear-gradient(45deg,#222227 25%,transparent 25%,transparent 75%,#222227 75%);
-    background-size:16px 16px; background-position:0 0,8px 8px;
-  }
-  .preview-wrap{width:100%; aspect-ratio:1; border-radius:14px; overflow:hidden; border:1px solid var(--line)}
+  :root{ --pvbg:#000000; }
+  body.bgw{ --pvbg:#ffffff; }
+  .preview-wrap{width:100%; max-width:420px; align-self:center; aspect-ratio:1; border-radius:14px; overflow:hidden; border:1px solid var(--line); background:var(--pvbg)}
   #preview,#gifprev{display:block; width:100%; height:100%}
 
   .thumbs{display:none; gap:14px; align-items:flex-end}
@@ -58,7 +55,7 @@
   .pv[data-t="studio"]{flex:200 1 0}
   .pv[data-t="profile"]{flex:170 1 0}
   .pv[data-t="stuff"]{flex:100 1 0}
-  .box{width:100%; border:1px solid var(--line); border-radius:8px; overflow:hidden}
+  .box{width:100%; border:1px solid var(--line); border-radius:8px; overflow:hidden; background:var(--pvbg)}
   .pv[data-t="studio"] .box{aspect-ratio:20/13}
   .pv[data-t="profile"] .box{aspect-ratio:17/10}
   .pv[data-t="stuff"] .box{aspect-ratio:4/3}
@@ -66,6 +63,12 @@
   .lab{font-size:12px; color:var(--mute); text-align:center; white-space:nowrap}
   .pv.on .lab{color:var(--text)}
 
+  .pfps{display:none; flex-wrap:wrap; justify-content:center; align-items:flex-end; gap:14px 14px}
+  .pfps.show{display:flex}
+  .pp{display:flex; flex-direction:column; align-items:center; gap:8px}
+  .pp .box{flex:none; border-radius:4px}
+  .pp .lab{white-space:normal; line-height:1.3; max-width:78px}
+  .lab span{display:block; color:var(--dim); font-size:11px}
   .line{display:flex; align-items:baseline; gap:12px; min-width:0}
   .fname{flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:500}
   .meta{color:var(--mute); font-size:13px; white-space:nowrap}
@@ -106,12 +109,18 @@
 
 <main>
   <section class="result" id="result" aria-live="polite">
-    <div class="preview-wrap checker" id="pwrap"><canvas id="preview" width="500" height="500"></canvas><img id="gifprev" alt="" hidden></div>
+    <div class="preview-wrap" id="pwrap"><canvas id="preview" width="500" height="500"></canvas><img id="gifprev" alt="" hidden></div>
 
     <div class="thumbs" id="thumbs">
-      <div class="pv" data-t="studio"><div class="box checker"></div><div class="lab">Studio page</div></div>
-      <div class="pv" data-t="profile"><div class="box checker"></div><div class="lab">Profile page</div></div>
-      <div class="pv" data-t="stuff"><div class="box checker"></div><div class="lab">My Stuff</div></div>
+      <div class="pv" data-t="studio"><div class="box"></div><div class="lab">Studio page</div></div>
+      <div class="pv" data-t="profile"><div class="box"></div><div class="lab">Profile page</div></div>
+      <div class="pv" data-t="stuff"><div class="box"></div><div class="lab">My Stuff</div></div>
+    </div>
+    <div class="pfps" id="pfps"></div>
+    <div class="seg show" id="bgs" role="group" aria-label="Preview background">
+      <span class="cap">Preview on</span>
+      <button type="button" data-bg="black" aria-pressed="true">Black</button>
+      <button type="button" data-bg="white" aria-pressed="false">White</button>
     </div>
     <div class="line"><span class="fname" id="fname"></span>
       <div class="seg" id="seg" role="group" aria-label="Fit mode">
@@ -141,7 +150,9 @@
   const split = $('split'), fileInput = $('file'), result = $('result'), canvas = $('preview'), gifprev = $('gifprev');
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   const fnameEl = $('fname'), metaEl = $('meta'), statusEl = $('status'), seg = $('seg');
-  const pwrap = $('pwrap'), thumbs = $('thumbs');
+  const pwrap = $('pwrap'), thumbs = $('thumbs'), pfps = $('pfps');
+  // Where Scratch shows profile pictures (forum-measured pixel sizes; merged where equal)
+  const PFP_SIZES = [['Forum posts', 90], ['Followers & project page', 60], ['Profile page', 55], ['Comments', 45], ['3.0 header', 32], ['2.0 header', 24]];
 
   let OW = MAX, OH = MAX;       // output size
   let purpose = 'pfp';          // 'pfp' | 'thumb'
@@ -251,6 +262,7 @@
       document.body.classList.toggle('thumb', purpose === 'thumb');
       pwrap.hidden = purpose === 'thumb';
       thumbs.classList.toggle('show', purpose === 'thumb');
+      pfps.classList.toggle('show', purpose === 'pfp');
       mode = item.kind === 'svg' ? 'fit' : 'fill';   // vectors default to untouched fit
       seg.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.mode === mode)));
       seg.classList.add('show');
@@ -429,18 +441,53 @@
     updatePreviews();
   }
 
-  // Three previews: the output stretched into each place's box (that is what Scratch does).
+  function scaled(srcCanvas, w, h) {
+    let src = srcCanvas, sw = src.width, sh = src.height;
+    while (sw / 2 >= w && sh / 2 >= h) {
+      const t = document.createElement('canvas'); t.width = Math.ceil(sw / 2); t.height = Math.ceil(sh / 2);
+      const c = t.getContext('2d'); c.imageSmoothingQuality = 'high'; c.drawImage(src, 0, 0, t.width, t.height);
+      src = t; sw = t.width; sh = t.height;
+    }
+    const out = document.createElement('canvas'); out.width = w; out.height = h;
+    const o = out.getContext('2d'); o.imageSmoothingQuality = 'high'; o.drawImage(src, 0, 0, w, h);
+    return out;
+  }
+
+  // Previews. Thumbnails: the studio-page ratio is kept, the other places stretch it.
+  // Profile pictures: always square, shown at each place's real pixel size.
   function updatePreviews() {
-    if (purpose !== 'thumb' || !current) return;
-    document.querySelectorAll('.pv').forEach(pv => {
-      pv.classList.toggle('on', pv.dataset.t === target);
-      const box = pv.querySelector('.box');
+    if (!current) return;
+    if (purpose === 'thumb') {
+      document.querySelectorAll('.pv').forEach(pv => {
+        pv.classList.toggle('on', pv.dataset.t === target);
+        const box = pv.querySelector('.box');
+        let el;
+        if (current.kind === 'gif') { el = document.createElement('img'); el.alt = ''; el.src = gifprev.src; }
+        else { el = document.createElement('canvas'); el.width = OW; el.height = OH; el.getContext('2d').drawImage(canvas, 0, 0); }
+        box.replaceChildren(el);
+      });
+      return;
+    }
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    pfps.replaceChildren(...PFP_SIZES.map(([name, px]) => {
+      const pp = document.createElement('div'); pp.className = 'pp';
+      const box = document.createElement('div'); box.className = 'box'; box.style.width = box.style.height = px + 'px';
       let el;
       if (current.kind === 'gif') { el = document.createElement('img'); el.alt = ''; el.src = gifprev.src; }
-      else { el = document.createElement('canvas'); el.width = OW; el.height = OH; el.getContext('2d').drawImage(canvas, 0, 0); }
-      box.replaceChildren(el);
-    });
+      else { el = scaled(canvas, Math.round(px * dpr), Math.round(px * dpr)); }
+      box.append(el);
+      const lab = document.createElement('div'); lab.className = 'lab'; lab.textContent = name;
+      const sp = document.createElement('span'); sp.textContent = px + 'px'; lab.append(sp);
+      pp.append(box, lab);
+      return pp;
+    }));
   }
+
+  $('bgs').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    document.body.classList.toggle('bgw', b.dataset.bg === 'white');   // preview only; the file keeps its transparency
+    $('bgs').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+  });
 
   seg.addEventListener('click', async e => {
     const b = e.target.closest('button'); if (!b) return;
@@ -530,7 +577,7 @@
   async function getOutput() {
     if (current.kind === 'gif') return { blob: current.outBlob, ext: 'gif' };
     const png = await toBlob(canvas, 'image/png');
-    if (!png || png.size <= LIMIT) return { blob: png, ext: 'png' };
+    if (!png || png.size <= LIMIT) return { blob: png, ext: 'png' };   // PNG keeps transparency as-is
     const data = ctx.getImageData(0, 0, OW, OH).data;
     let opaque = true;
     for (let i = 3; i < data.length; i += 4) if (data[i] !== 255) { opaque = false; break; }
@@ -544,7 +591,18 @@
         if (out.size <= LIMIT) break;
       }
       return { blob: out, ext: 'png' };
-    } catch (e) { console.error(e); return { blob: await jpegUnder(LIMIT), ext: 'jpg' }; }
+    } catch (e) {
+      // Palette tools unavailable: keep the transparency and shrink the PNG instead of flattening it.
+      console.error(e);
+      let k = 0.9, b = png, w = OW, h = OH;
+      while (k >= 0.3) {
+        w = Math.round(OW * k); h = Math.round(OH * k);
+        b = await toBlob(scaled(canvas, w, h), 'image/png');
+        if (b.size <= LIMIT) break;
+        k -= 0.1;
+      }
+      return { blob: b, ext: 'png', w, h };
+    }
   }
 
   // ---------- Download ----------
@@ -552,9 +610,9 @@
 
   async function download(auto) {
     if (!current) return;
-    const { blob, ext } = await getOutput();
+    const { blob, ext, w, h } = await getOutput();
     if (!blob) { if (current.kind !== 'gif') setStatus('Could not create the image.', 'err'); return; }
-    const filename = `${current.base}-${OW}x${OH}.${ext}`;
+    const filename = `${current.base}-${w || OW}x${h || OH}.${ext}`;
     if (downloads) {
       try { await downloads.save({ filename, data: blob }); return; }
       catch (e) {
