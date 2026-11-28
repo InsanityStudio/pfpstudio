@@ -71,7 +71,6 @@
     <div class="status" id="status"></div>
     <div class="row">
       <button class="btn primary" id="dl" type="button">Download PNG</button>
-      <button class="btn" id="another" type="button">New</button>
     </div>
   </section>
 </main>
@@ -100,7 +99,6 @@
   // ---------- Input ----------
   document.addEventListener('click', e => { if (e.target.closest('button, input, a, canvas.noclick')) return; fileInput.click(); });
   fileInput.addEventListener('change', () => { if (fileInput.files[0]) handleFile(fileInput.files[0]); fileInput.value = ''; });
-  $('another').addEventListener('click', () => fileInput.click());
 
   let dragDepth = 0;
   const gover = $('gover');
@@ -280,7 +278,7 @@
     mode = b.dataset.mode;
     seg.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
     render();
-    setStatus('Updated. Download again to save this version.', 'warn');
+    setStatus('');
   });
 
   // ---------- Download ----------
@@ -294,7 +292,7 @@
     if (downloads) {
       try {
         await downloads.save({ filename, data: blob });
-        setStatus(`Saved ${filename}`);
+        setStatus('');
         return;
       } catch (e) {
         if (e && e.code === 'declined') { setStatus('Cancelled. Press Download PNG to save.', 'warn'); return; }
@@ -307,7 +305,7 @@
       a.href = url; a.download = filename;
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 5000);
-      setStatus(`Saved ${filename}`);
+      setStatus('');
     } catch (e) {
       setStatus('Download blocked. Press Download PNG.', 'warn');
     }
