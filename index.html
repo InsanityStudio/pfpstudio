@@ -21,7 +21,7 @@
   .start p{margin:0; color:var(--mute); font-size:clamp(12px,2.8vw,15px)}
   .start.err p{color:#ff7a7a}
 
-  .result{display:none; flex-direction:column; gap:14px}
+  .result{display:none; flex-direction:column; gap:10px}
   .result.show{display:flex}
   .preview-wrap{
     width:100%; aspect-ratio:1; border-radius:14px; overflow:hidden; border:1px solid var(--line);
@@ -30,8 +30,8 @@
     background-size:16px 16px; background-position:0 0,8px 8px;
   }
   #preview{display:block; width:100%; height:100%}
-  .line{display:flex; align-items:baseline; justify-content:space-between; gap:12px; min-width:0}
-  .fname{overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:500}
+  .line{display:flex; align-items:baseline; gap:12px; min-width:0}
+  .fname{flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:500}
   .meta{color:var(--mute); font-size:13px; white-space:nowrap}
   .row{display:flex; gap:8px}
   .btn{
@@ -41,11 +41,12 @@
   .btn:hover{border-color:#55555f}
   .btn.primary{background:var(--accent); color:#000; border-color:var(--accent); flex:1; font-weight:600}
   .btn.primary:hover{opacity:.88}
-  .seg{display:none; gap:14px; font-size:13px; color:var(--mute)}
+  .seg{display:none; gap:12px; font-size:13px; color:var(--mute)}
   .seg.show{display:flex}
   .seg button{background:none; border:0; padding:0; font:inherit; color:var(--mute); cursor:pointer}
   .seg button[aria-pressed="true"]{color:var(--text); text-decoration:underline; text-underline-offset:4px}
-  .status{font-size:13px; color:var(--mute); min-height:1.5em}
+  .status{font-size:13px; color:var(--mute)}
+  .status:empty{display:none}
   .status.warn{color:#d9b25c} .status.err{color:#ff7a7a}
   .hint{font-size:12px; color:#55555f; text-align:center}
   .global-over{position:fixed; inset:0; border:2px dashed #8a8a96; background:rgba(255,255,255,.04); display:none; pointer-events:none; z-index:9}
@@ -63,11 +64,12 @@
 
   <section class="result" id="result" aria-live="polite">
     <div class="preview-wrap"><canvas id="preview" width="500" height="500"></canvas></div>
-    <div class="line"><span class="fname" id="fname"></span><span class="meta" id="meta"></span></div>
-    <div class="seg" id="seg" role="group" aria-label="Fit mode">
+    <div class="line"><span class="fname" id="fname"></span>
+      <div class="seg" id="seg" role="group" aria-label="Fit mode">
       <button type="button" data-mode="fill" aria-pressed="true">Fill</button>
       <button type="button" data-mode="fit" aria-pressed="false">Fit</button>
-    </div>
+      </div>
+      <span class="meta" id="meta"></span></div>
     <div class="status" id="status"></div>
     <div class="row">
       <button class="btn primary" id="dl" type="button">Download PNG</button>
