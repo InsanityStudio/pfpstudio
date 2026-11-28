@@ -280,31 +280,104 @@
     }
   }
 
+  const LIMIT = 512 * 1024; // Scratch profile pictures: 512 KB max
   let gifToken = 0;
-  async function renderGif() {
-    const token = ++gifToken;
-    setStatus('Resizing GIF…');
-    const { GIFEncoder, quantize, applyPalette } = await import(CDN_GIFENC);
+  async function encodeGif(lib, colors, skip, token) {
+    const { GIFEncoder, quantize, applyPalette } = lib;
     const enc = GIFEncoder();
     const oc = document.createElement('canvas'); oc.width = oc.height = SIZE;
     const ox = oc.getContext('2d', { willReadFrequently: true });
-    for (const f of current.frames) {
-      if (token !== gifToken) return;
+    const fr = current.frames;
+    for (let i = 0; i < fr.length; i += skip) {
+      if (token !== gifToken) return null;
+      let delay = 0; for (let j = i; j < Math.min(i + skip, fr.length); j++) delay += fr[j].delay;
       ox.clearRect(0, 0, SIZE, SIZE);
-      drawFitted(ox, f.canvas, f.canvas.width, f.canvas.height);
+      drawFitted(ox, fr[i].canvas, fr[i].canvas.width, fr[i].canvas.height);
       const data = ox.getImageData(0, 0, SIZE, SIZE).data;
-      const palette = quantize(data, 256, { format: 'rgba4444', oneBitAlpha: true });
+      const palette = quantize(data, colors, { format: 'rgba4444', oneBitAlpha: true });
       const index = applyPalette(data, palette, 'rgba4444');
       const ti = palette.findIndex(c => c[3] === 0);
-      enc.writeFrame(index, SIZE, SIZE, { palette, delay: f.delay, transparent: ti >= 0, transparentIndex: ti >= 0 ? ti : 0, dispose: 2 });
+      enc.writeFrame(index, SIZE, SIZE, { palette, delay, transparent: ti >= 0, transparentIndex: ti >= 0 ? ti : 0, dispose: 2 });
       await new Promise(r => setTimeout(r));
     }
-    if (token !== gifToken) return;
     enc.finish();
-    current.outBlob = new Blob([enc.bytes()], { type: 'image/gif' });
-    const old = gifprev.src; gifprev.src = URL.createObjectURL(current.outBlob);
+    return new Blob([enc.bytes()], { type: 'image/gif' });
+  }
+
+  async function renderGif() {
+    const token = ++gifToken;
+    setStatus('Resizing GIF…');
+    const lib = await import(CDN_GIFENC);
+    // Try full quality first; if over 512 KB, reduce colors, then drop frames.
+    const attempts = [[256, 1], [128, 1], [64, 1], [64, 2], [32, 2], [32, 3], [16, 4]];
+    let blob = null;
+    for (let k = 0; k < attempts.length; k++) {
+      if (k > 0) setStatus('Compressing GIF to fit 512 KB…');
+      blob = await encodeGif(lib, attempts[k][0], attempts[k][1], token);
+      if (!blob) return; // superseded
+      if (blob.size <= LIMIT) break;
+    }
+    current.outBlob = blob;
+    const old = gifprev.src; gifprev.src = URL.createObjectURL(blob);
     if (old && old.startsWith('blob:')) URL.revokeObjectURL(old);
-    setStatus('');
+    if (blob.size > LIMIT) setStatus('Could not get this GIF under 512 KB.', 'warn'); else setStatus('');
+  }
+
+  // ---------- 512 KB limit for PNG output ----------
+  const toBlob = (c, type, q) => new Promise(r => c.toBlob(r, type, q));
+
+  async function jpegUnder(limit) {
+    // flatten onto white (only used when image is opaque, or as a fallback)
+    const flat = document.createElement('canvas'); flat.width = flat.height = SIZE;
+    const fx = flat.getContext('2d'); fx.fillStyle = '#fff'; fx.fillRect(0, 0, SIZE, SIZE); fx.drawImage(canvas, 0, 0);
+    let lo = 0.3, hi = 0.95, best = null;
+    for (let i = 0; i < 7; i++) {
+      const q = (lo + hi) / 2, b = await toBlob(flat, 'image/jpeg', q);
+      if (b.size <= limit) { best = b; lo = q; } else hi = q;
+    }
+    return best || await toBlob(flat, 'image/jpeg', 0.3);
+  }
+
+  const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+  function crc32(b) { let c = 0xffffffff; for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; }
+  function chunk(type, data) {
+    const out = new Uint8Array(12 + data.length), dv = new DataView(out.buffer);
+    dv.setUint32(0, data.length);
+    for (let i = 0; i < 4; i++) out[4 + i] = type.charCodeAt(i);
+    out.set(data, 8);
+    dv.setUint32(8 + data.length, crc32(out.subarray(4, 8 + data.length)));
+    return out;
+  }
+  async function indexedPng(index, palette) {
+    const raw = new Uint8Array(SIZE * (SIZE + 1));
+    for (let y = 0; y < SIZE; y++) raw.set(index.subarray(y * SIZE, (y + 1) * SIZE), y * (SIZE + 1) + 1);
+    const z = new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer());
+    const ihdr = new Uint8Array(13), dv = new DataView(ihdr.buffer);
+    dv.setUint32(0, SIZE); dv.setUint32(4, SIZE); ihdr[8] = 8; ihdr[9] = 3;
+    const plte = new Uint8Array(palette.length * 3), trns = new Uint8Array(palette.length);
+    palette.forEach((c, i) => { plte[i * 3] = c[0]; plte[i * 3 + 1] = c[1]; plte[i * 3 + 2] = c[2]; trns[i] = c[3] === undefined ? 255 : c[3]; });
+    return new Blob([new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('PLTE', plte), chunk('tRNS', trns), chunk('IDAT', z), chunk('IEND', new Uint8Array(0))], { type: 'image/png' });
+  }
+
+  // Returns {blob, ext} no larger than 512 KB where possible.
+  async function getOutput() {
+    if (current.kind === 'gif') return { blob: current.outBlob, ext: 'gif' };
+    const png = await toBlob(canvas, 'image/png');
+    if (!png || png.size <= LIMIT) return { blob: png, ext: 'png' };
+    const data = ctx.getImageData(0, 0, SIZE, SIZE).data;
+    let opaque = true;
+    for (let i = 3; i < data.length; i += 4) if (data[i] !== 255) { opaque = false; break; }
+    if (opaque) return { blob: await jpegUnder(LIMIT), ext: 'jpg' };   // photos: high-quality JPEG
+    try {                                                              // transparency: keep PNG, reduce colors
+      const { quantize, applyPalette } = await import(CDN_GIFENC);
+      let out = null;
+      for (const n of [256, 128, 64, 32, 16]) {
+        const palette = quantize(data, n, { format: 'rgba4444' });
+        out = await indexedPng(applyPalette(data, palette, 'rgba4444'), palette);
+        if (out.size <= LIMIT) break;
+      }
+      return { blob: out, ext: 'png' };
+    } catch (e) { console.error(e); return { blob: await jpegUnder(LIMIT), ext: 'jpg' }; }
   }
 
   function loadImage(url) {
@@ -362,10 +435,9 @@
 
   async function download(auto) {
     if (!current) return;
-    const isGif = current.kind === 'gif';
-    const blob = isGif ? current.outBlob : await new Promise(r => canvas.toBlob(r, 'image/png'));
-    if (!blob) { if (!isGif) setStatus('Could not create the PNG.', 'err'); return; }
-    const filename = `${current.base}-500x500.${isGif ? 'gif' : 'png'}`;
+    const { blob, ext } = await getOutput();
+    if (!blob) { if (current.kind !== 'gif') setStatus('Could not create the image.', 'err'); return; }
+    const filename = `${current.base}-500x500.${ext}`;
     if (downloads) {
       try {
         await downloads.save({ filename, data: blob });
