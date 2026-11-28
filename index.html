@@ -3,72 +3,127 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Scratch PFP Converter</title>
+<title>Scratch Image Converter</title>
 <style>
-  :root{ --bg:#000000; --panel:#121215; --line:#26262c; --text:#ececf0; --mute:#80808c; --accent:#fff; }
+  :root{ --bg:#000000; --panel:#121215; --line:#26262c; --text:#ececf0; --mute:#80808c; --dim:#55555f; --accent:#fff; }
   *{box-sizing:border-box}
   html,body{margin:0;height:100%}
   body{
     background:var(--bg); color:var(--text);
     font:15px/1.5 "Helvetica Neue",Helvetica,Arial,sans-serif;
-    display:flex; align-items:center; justify-content:center; padding:24px;
+    display:flex; align-items:center; justify-content:center; padding:56px 24px 24px;
+    cursor:pointer; user-select:none;
   }
-  main{width:100%; max-width:420px; display:flex; flex-direction:column; align-items:center; gap:20px}
-  .result{width:100%}
-  body{cursor:pointer; user-select:none}
-  .start{text-align:center; padding:0 8px}
-  .start h1{margin:0 0 8px; font-size:clamp(18px,4.5vw,26px); font-weight:500; letter-spacing:-.01em; white-space:nowrap}
-  .start p{margin:0; color:var(--mute); font-size:clamp(12px,2.8vw,15px)}
-  .start.err p{color:#ff7a7a}
+  [hidden]{display:none!important}
 
-  .result{display:none; flex-direction:column; gap:10px}
+  .brand{
+    position:fixed; top:18px; left:50%; transform:translateX(-50%); z-index:5;
+    background:none; border:0; padding:4px 8px; cursor:pointer;
+    font:500 13px "Helvetica Neue",Helvetica,Arial,sans-serif; letter-spacing:.02em; color:var(--mute);
+  }
+  .brand:hover{color:var(--text)}
+
+  /* Start screen: page split in half */
+  .split{position:fixed; inset:0; display:grid; grid-template-columns:1fr 1fr}
+  .half{
+    display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center;
+    padding:0 24px; transition:background .15s; outline:none;
+  }
+  .half + .half{border-left:1px solid var(--line)}
+  .half:hover,.half:focus-visible{background:#0a0a0c}
+  .half h2{margin:0 0 8px; font-size:clamp(18px,3.4vw,26px); font-weight:500; letter-spacing:-.01em}
+  .half p{margin:0; color:var(--mute); font-size:clamp(12px,2.2vw,15px)}
+  .half.err p{color:#ff7a7a}
+  @media (max-width:640px){
+    .split{grid-template-columns:1fr; grid-template-rows:1fr 1fr}
+    .half + .half{border-left:0; border-top:1px solid var(--line)}
+  }
+
+  /* Result */
+  main{width:100%; max-width:420px; display:flex; flex-direction:column; align-items:center}
+  body.thumb main{max-width:560px}
+  .result{display:none; flex-direction:column; gap:10px; width:100%}
   .result.show{display:flex}
-  .preview-wrap{
-    width:100%; aspect-ratio:1; border-radius:14px; overflow:hidden; border:1px solid var(--line);
+  .checker{
     background-color:#1a1a1e;
     background-image:linear-gradient(45deg,#222227 25%,transparent 25%,transparent 75%,#222227 75%),linear-gradient(45deg,#222227 25%,transparent 25%,transparent 75%,#222227 75%);
     background-size:16px 16px; background-position:0 0,8px 8px;
   }
+  .preview-wrap{width:100%; aspect-ratio:1; border-radius:14px; overflow:hidden; border:1px solid var(--line)}
   #preview,#gifprev{display:block; width:100%; height:100%}
-  [hidden]{display:none!important}
+
+  .thumbs{display:none; gap:14px; align-items:flex-end}
+  .thumbs.show{display:flex}
+  .pv{display:flex; flex-direction:column; gap:8px; min-width:0}
+  .pv[data-t="studio"]{flex:200 1 0}
+  .pv[data-t="profile"]{flex:170 1 0}
+  .pv[data-t="stuff"]{flex:100 1 0}
+  .box{width:100%; border:1px solid var(--line); border-radius:8px; overflow:hidden}
+  .pv[data-t="studio"] .box{aspect-ratio:20/13}
+  .pv[data-t="profile"] .box{aspect-ratio:17/10}
+  .pv[data-t="stuff"] .box{aspect-ratio:4/3}
+  .box > *{display:block; width:100%; height:100%}
+  .lab{font-size:12px; color:var(--mute); text-align:center; white-space:nowrap}
+  .pv.on .lab{color:var(--text)}
+
   .line{display:flex; align-items:baseline; gap:12px; min-width:0}
   .fname{flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:500}
   .meta{color:var(--mute); font-size:13px; white-space:nowrap}
-  .row{display:flex; gap:8px}
-  .btn{
-    font:500 14px "Helvetica Neue",Helvetica,Arial,sans-serif; border-radius:10px; padding:10px 16px; cursor:pointer;
-    border:1px solid var(--line); background:transparent; color:var(--text); transition:.15s;
-  }
-  .btn:hover{border-color:#55555f}
-  .btn.primary{background:var(--accent); color:#000; border-color:var(--accent); flex:1; font-weight:600}
-  .btn.primary:hover{opacity:.88}
-  .seg{display:none; gap:12px; font-size:13px; color:var(--mute)}
+  .seg{display:none; gap:12px; font-size:13px; color:var(--mute); align-items:baseline}
   .seg.show{display:flex}
+  .seg .cap{color:var(--dim)}
   .seg button{background:none; border:0; padding:0; font:inherit; color:var(--mute); cursor:pointer}
   .seg button[aria-pressed="true"]{color:var(--text); text-decoration:underline; text-underline-offset:4px}
   .status{font-size:13px; color:var(--mute)}
   .status:empty{display:none}
   .status.warn{color:#d9b25c} .status.err{color:#ff7a7a}
-  .hint{font-size:12px; color:#55555f; text-align:center}
+  .row{display:flex; gap:8px}
+  .btn{
+    font:500 14px "Helvetica Neue",Helvetica,Arial,sans-serif; border-radius:10px; padding:10px 16px; cursor:pointer;
+    border:1px solid var(--line); background:transparent; color:var(--text); transition:.15s;
+  }
+  .btn.primary{background:var(--accent); color:#000; border-color:var(--accent); flex:1; font-weight:600}
+  .btn.primary:hover{opacity:.88}
   .global-over{position:fixed; inset:0; border:2px dashed #8a8a96; background:rgba(255,255,255,.04); display:none; pointer-events:none; z-index:9}
   .global-over.show{display:block}
   .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 </style>
 </head>
 <body>
-<main>
-  <div class="start" id="drop">
-    <h1>Scratch PFP Converter</h1>
-    <p id="startmsg">Upload, drag or paste an image or vector</p>
-  </div>
-  <input class="sr" id="file" type="file" accept="image/*,.svg" tabindex="-1">
+<button class="brand" id="home" type="button">Scratch Image Converter</button>
 
+<div class="split" id="split">
+  <div class="half" data-purpose="pfp" role="button" tabindex="0" aria-label="Profile Pictures: upload an image">
+    <h2>Profile Pictures</h2>
+    <p>Upload, drag or paste an image or vector</p>
+  </div>
+  <div class="half" data-purpose="thumb" role="button" tabindex="0" aria-label="Studio Thumbnails: upload an image">
+    <h2>Studio Thumbnails</h2>
+    <p>Upload, drag or paste an image or vector</p>
+  </div>
+</div>
+<input class="sr" id="file" type="file" accept="image/*,.svg" tabindex="-1">
+
+<main>
   <section class="result" id="result" aria-live="polite">
-    <div class="preview-wrap"><canvas id="preview" width="500" height="500"></canvas><img id="gifprev" alt="" hidden></div>
+    <div class="preview-wrap checker" id="pwrap"><canvas id="preview" width="500" height="500"></canvas><img id="gifprev" alt="" hidden></div>
+
+    <div class="thumbs" id="thumbs">
+      <div class="pv" data-t="studio"><div class="box checker"></div><div class="lab">Studio page</div></div>
+      <div class="pv" data-t="profile"><div class="box checker"></div><div class="lab">Profile page</div></div>
+      <div class="pv" data-t="stuff"><div class="box checker"></div><div class="lab">My Stuff</div></div>
+    </div>
+    <div class="seg" id="targets" role="group" aria-label="Optimise for">
+      <span class="cap">Optimise for</span>
+      <button type="button" data-t="studio" aria-pressed="true">Studio page</button>
+      <button type="button" data-t="profile" aria-pressed="false">Profile page</button>
+      <button type="button" data-t="stuff" aria-pressed="false">My Stuff</button>
+    </div>
+
     <div class="line"><span class="fname" id="fname"></span>
       <div class="seg" id="seg" role="group" aria-label="Fit mode">
-      <button type="button" data-mode="fill" aria-pressed="true">Fill</button>
-      <button type="button" data-mode="fit" aria-pressed="false">Fit</button>
+        <button type="button" data-mode="fill" aria-pressed="true">Fill</button>
+        <button type="button" data-mode="fit" aria-pressed="false">Fit</button>
       </div>
       <span class="meta" id="meta"></span></div>
     <div class="status" id="status"></div>
@@ -81,55 +136,90 @@
 
 <script>
 (() => {
-  const SIZE = 500;
-  const $ = id => document.getElementById(id);
-  const drop = $('drop'), fileInput = $('file'), result = $('result'), canvas = $('preview');
-  const ctx = canvas.getContext('2d');
-  const gifprev = $('gifprev');
-  const fnameEl = $('fname'), metaEl = $('meta'), statusEl = $('status'), seg = $('seg');
-  let current = null;
-  let mode = 'fill';
-  let downloads = null;
+  // Output ratios, from where Scratch displays studio thumbnails (forum-measured; Scratch has no official spec)
+  const RATIOS = { studio: [20, 13], profile: [17, 10], stuff: [4, 3] };
+  const LIMIT = 512 * 1024; // Scratch image uploads: 512 KB max
+  const MAX = 500;          // and 500 px max
+  const CDN_GIFUCT = 'https://cdn.jsdelivr.net/npm/gifuct-js@2.1.2/+esm';
+  const CDN_GIFENC = 'https://cdn.jsdelivr.net/npm/gifenc@1.0.3/dist/gifenc.esm.js';
 
-  try {
-    if (window.claude && claude.use) claude.use('downloads').then(d => { downloads = d; }).catch(() => {});
-  } catch (e) {}
+  const $ = id => document.getElementById(id);
+  const split = $('split'), fileInput = $('file'), result = $('result'), canvas = $('preview'), gifprev = $('gifprev');
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  const fnameEl = $('fname'), metaEl = $('meta'), statusEl = $('status'), seg = $('seg');
+  const pwrap = $('pwrap'), thumbs = $('thumbs'), targetsEl = $('targets');
+
+  let OW = MAX, OH = MAX;       // output size
+  let purpose = 'pfp';          // 'pfp' | 'thumb'
+  let target = 'studio';        // which section a thumbnail is optimised for
+  let mode = 'fill';            // fill | fit
+  let current = null;
+  let downloads = null;
+  let lastPurpose = 'pfp', pendingPurpose = 'pfp';
+
+  try { if (window.claude && claude.use) claude.use('downloads').then(d => { downloads = d; }).catch(() => {}); } catch (e) {}
 
   function setStatus(msg, kind) {
     statusEl.textContent = msg || '';
     statusEl.className = 'status' + (kind ? ' ' + kind : '');
   }
 
+  function setOutSize() {
+    if (purpose === 'pfp') { OW = OH = MAX; return; }
+    const [rw, rh] = RATIOS[target];
+    OW = MAX; OH = Math.round(MAX * rh / rw);
+  }
+
   // ---------- Input ----------
-  document.addEventListener('click', e => { if (e.target.closest('button, input, a, canvas.noclick')) return; fileInput.click(); });
-  fileInput.addEventListener('change', () => { if (fileInput.files[0]) handleFile(fileInput.files[0]); fileInput.value = ''; });
+  const halfOf = el => el && el.closest ? el.closest('.half') : null;
+  document.addEventListener('pointermove', e => { const h = halfOf(e.target); if (h) lastPurpose = h.dataset.purpose; });
+  document.addEventListener('click', e => {
+    if (e.target.closest('button, input, a')) return;
+    const h = halfOf(e.target);
+    pendingPurpose = h ? h.dataset.purpose : (current ? purpose : lastPurpose);
+    fileInput.click();
+  });
+  split.addEventListener('keydown', e => {
+    if ((e.key === 'Enter' || e.key === ' ') && halfOf(e.target)) { e.preventDefault(); pendingPurpose = halfOf(e.target).dataset.purpose; fileInput.click(); }
+  });
+  fileInput.addEventListener('change', () => { if (fileInput.files[0]) handleFile(fileInput.files[0], pendingPurpose); fileInput.value = ''; });
+
+  $('home').addEventListener('click', () => {
+    gifToken++; rToken++;
+    current = null; result.classList.remove('show'); document.body.classList.remove('thumb');
+    split.hidden = false; setStatus('');
+    document.querySelectorAll('.half').forEach(h => { h.classList.remove('err'); h.querySelector('p').textContent = 'Upload, drag or paste an image or vector'; });
+  });
 
   let dragDepth = 0;
   const gover = $('gover');
-  window.addEventListener('dragenter', e => { if (hasFiles(e)) { dragDepth++; gover.classList.add('show'); drop.classList.add('over'); } });
-  window.addEventListener('dragleave', e => { if (hasFiles(e)) { dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) { gover.classList.remove('show'); drop.classList.remove('over'); } } });
-  window.addEventListener('dragover', e => e.preventDefault());
+  const hasFiles = e => e.dataTransfer && Array.from(e.dataTransfer.types || []).some(t => t === 'Files' || t === 'text/plain');
+  window.addEventListener('dragenter', e => { if (hasFiles(e)) { dragDepth++; gover.classList.add('show'); } });
+  window.addEventListener('dragleave', e => { if (hasFiles(e)) { dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) gover.classList.remove('show'); } });
+  window.addEventListener('dragover', e => { e.preventDefault(); const h = halfOf(e.target); if (h) lastPurpose = h.dataset.purpose; });
   window.addEventListener('drop', e => {
-    e.preventDefault(); dragDepth = 0; gover.classList.remove('show'); drop.classList.remove('over');
+    e.preventDefault(); dragDepth = 0; gover.classList.remove('show');
+    const h = halfOf(document.elementFromPoint(e.clientX, e.clientY));
+    const p = h ? h.dataset.purpose : (current ? purpose : lastPurpose);
     const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
-    if (f) { handleFile(f); return; }
+    if (f) { handleFile(f, p); return; }
     const t = e.dataTransfer && e.dataTransfer.getData('text/plain');
-    if (t && /<svg[\s>]/i.test(t)) handleFile(new File([t], 'pasted.svg', { type: 'image/svg+xml' }));
+    if (t && /<svg[\s>]/i.test(t)) handleFile(new File([t], 'pasted.svg', { type: 'image/svg+xml' }), p);
   });
-  function hasFiles(e){ return e.dataTransfer && Array.from(e.dataTransfer.types || []).some(t => t === 'Files' || t === 'text/plain'); }
 
   window.addEventListener('paste', e => {
     const cd = e.clipboardData; if (!cd) return;
+    const p = current ? purpose : lastPurpose;
     for (const it of cd.items) {
       if (it.kind === 'file' && (it.type.startsWith('image/') || it.type === '')) {
-        const f = it.getAsFile(); if (f) { e.preventDefault(); handleFile(f.name && f.name !== 'image.png' ? f : renamed(f, 'pasted')); return; }
+        const f = it.getAsFile(); if (f) { e.preventDefault(); handleFile(f.name && f.name !== 'image.png' ? f : renamed(f, 'pasted'), p); return; }
       }
     }
     const text = cd.getData('text/plain');
-    if (text && /<svg[\s>]/i.test(text)) { e.preventDefault(); handleFile(new File([text], 'pasted.svg', { type: 'image/svg+xml' })); return; }
+    if (text && /<svg[\s>]/i.test(text)) { e.preventDefault(); handleFile(new File([text], 'pasted.svg', { type: 'image/svg+xml' }), p); return; }
     if (text && /^data:image\//i.test(text.trim())) {
       e.preventDefault();
-      fetch(text.trim()).then(r => r.blob()).then(b => handleFile(renamed(b, 'pasted'))).catch(() => showError('Could not read that pasted image.'));
+      fetch(text.trim()).then(r => r.blob()).then(b => handleFile(renamed(b, 'pasted'), p)).catch(() => showError('Could not read that pasted image.'));
       return;
     }
     if (text) showError('The clipboard has no image or SVG code in it.');
@@ -139,32 +229,40 @@
     return new File([blob], base + '.' + ext, { type: blob.type });
   }
   function showError(msg) {
-    // keep whatever is showing; surface the message under the drop zone or result
-    if (result.classList.contains('show')) setStatus(msg, 'err');
-    else { $('startmsg').textContent = msg; drop.classList.add('err'); }
+    if (result.classList.contains('show')) { setStatus(msg, 'err'); return; }
+    const h = document.querySelector(`.half[data-purpose="${lastPurpose}"]`);
+    h.querySelector('p').textContent = msg; h.classList.add('err');
   }
 
-  // ---------- Processing ----------
+  // ---------- Loading ----------
   const isSvgFile = f => f.type === 'image/svg+xml' || /\.svg$/i.test(f.name || '');
+  const isGifFile = f => f.type === 'image/gif' || /\.gif$/i.test(f.name || '');
 
-  async function handleFile(file) {
+  async function handleFile(file, p) {
     try {
       const base = (file.name || 'image').replace(/\.[^.]+$/, '') || 'image';
       let item;
       if (isSvgFile(file)) item = await loadSvg(await file.text());
-      else if (file.type === 'image/gif' || /\.gif$/i.test(file.name || '')) item = await loadGif(file);
-      else if (file.type.startsWith('image/') || /\.(png|jpe?g|webp|gif|bmp|avif)$/i.test(file.name || '')) item = await loadRaster(file);
-      else throw new Error('Unsupported file. Use SVG, PNG, JPG or WEBP.');
+      else if (isGifFile(file)) item = await loadGif(file);
+      else if (file.type.startsWith('image/') || /\.(png|jpe?g|webp|bmp|avif)$/i.test(file.name || '')) item = await loadRaster(file);
+      else throw new Error('Unsupported file. Use SVG, PNG, JPG, WEBP or GIF.');
       item.base = base; item.name = file.name || base;
+
+      purpose = p === 'thumb' ? 'thumb' : 'pfp';
+      lastPurpose = purpose;
+      setOutSize();
       current = item;
-      drop.style.display = 'none';
+      split.hidden = true;
       result.classList.add('show');
+      document.body.classList.toggle('thumb', purpose === 'thumb');
+      pwrap.hidden = purpose === 'thumb';
+      thumbs.classList.toggle('show', purpose === 'thumb');
+      targetsEl.classList.toggle('show', purpose === 'thumb');
       seg.classList.toggle('show', item.kind !== 'svg');
       canvas.hidden = item.kind === 'gif'; gifprev.hidden = item.kind !== 'gif';
-      await render();
       fnameEl.textContent = item.name;
-      metaEl.textContent = `${Math.round(item.w)}×${Math.round(item.h)} → 500×500`;
       setStatus('');
+      await render();
       await download(true);
     } catch (err) {
       console.error(err);
@@ -186,12 +284,9 @@
   async function loadSvg(text) {
     const doc = new DOMParser().parseFromString(text, 'image/svg+xml');
     const svg = doc.documentElement;
-    if (!svg || svg.nodeName.toLowerCase() !== 'svg' || doc.querySelector('parsererror')) {
-      throw new Error('That SVG could not be parsed.');
-    }
+    if (!svg || svg.nodeName.toLowerCase() !== 'svg' || doc.querySelector('parsererror')) throw new Error('That SVG could not be parsed.');
     if (!svg.getAttribute('xmlns')) svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
     if (/xlink:/.test(text) && !svg.getAttribute('xmlns:xlink')) svg.setAttribute('xmlns:xlink', 'http://www.w3.org/1999/xlink');
-
     let vb = null;
     const vbAttr = svg.getAttribute('viewBox');
     if (vbAttr) {
@@ -203,21 +298,13 @@
       if (w && h) vb = [0, 0, w, h];
     }
     if (!vb) vb = measureBBox(text);
-
     // Only the root viewport changes; the vector content is untouched.
     svg.setAttribute('viewBox', vb.join(' '));
-    svg.setAttribute('width', SIZE);
-    svg.setAttribute('height', SIZE);
     svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
     if (svg.hasAttribute('style')) {
       svg.setAttribute('style', svg.getAttribute('style').replace(/(^|;)\s*(width|height|max-width|max-height|min-width|min-height)\s*:[^;]*/gi, '$1'));
     }
-    const out = new XMLSerializer().serializeToString(svg);
-    const url = URL.createObjectURL(new Blob([out], { type: 'image/svg+xml;charset=utf-8' }));
-    try {
-      const img = await loadImage(url);
-      return { kind: 'svg', img, w: vb[2], h: vb[3] };
-    } finally { setTimeout(() => URL.revokeObjectURL(url), 1000); }
+    return { kind: 'svg', svg, vb, w: vb[2], h: vb[3] };
   }
 
   function measureBBox(text) {
@@ -242,11 +329,16 @@
     } finally { setTimeout(() => URL.revokeObjectURL(url), 1000); }
   }
 
+  function loadImage(url) {
+    return new Promise((res, rej) => {
+      const img = new Image();
+      img.onload = () => res(img);
+      img.onerror = () => rej(new Error('That image could not be read.'));
+      img.src = url;
+    });
+  }
 
-  const CDN_GIFUCT = 'https://cdn.jsdelivr.net/npm/gifuct-js@2.1.2/+esm';
-  const CDN_GIFENC = 'https://cdn.jsdelivr.net/npm/gifenc@1.0.3/dist/gifenc.esm.js';
-
-  // GIFs stay GIFs: decode every frame, resize each to 500x500, re-encode.
+  // GIFs stay GIFs: decode every frame, resize each, re-encode.
   async function loadGif(file) {
     try {
       const { parseGIF, decompressFrames } = await import(CDN_GIFUCT);
@@ -275,29 +367,113 @@
       return { kind: 'gif', frames, w: W, h: H };
     } catch (e) {
       console.error(e);
-      setStatus('GIF animation could not be processed here, so the first frame was exported as PNG.', 'warn');
-      return loadRaster(file);
+      const item = await loadRaster(file);
+      item.note = 'GIF animation could not be processed here, so the first frame is used.';
+      return item;
     }
   }
 
-  const LIMIT = 512 * 1024; // Scratch profile pictures: 512 KB max
+  // ---------- Rendering ----------
+  function drawFitted(c, img, w, h) {
+    c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high';
+    let sx = 0, sy = 0, sw = w, sh = h, dx = 0, dy = 0, dw, dh;
+    if (mode === 'fill') {
+      // cover: crop the source to the output's aspect ratio, centered
+      if (w / h > OW / OH) { sh = h; sw = h * OW / OH; } else { sw = w; sh = w * OH / OW; }
+      sx = (w - sw) / 2; sy = (h - sh) / 2; dw = OW; dh = OH;
+    } else {
+      const k = Math.min(OW / w, OH / h);
+      dw = Math.max(1, Math.round(w * k)); dh = Math.max(1, Math.round(h * k));
+      dx = Math.round((OW - dw) / 2); dy = Math.round((OH - dh) / 2);
+    }
+    let src = img;
+    while (sw / 2 >= dw && sh / 2 >= dh) {
+      const nw = Math.ceil(sw / 2), nh = Math.ceil(sh / 2);
+      const t = document.createElement('canvas'); t.width = nw; t.height = nh;
+      const tc = t.getContext('2d'); tc.imageSmoothingQuality = 'high';
+      tc.drawImage(src, sx, sy, sw, sh, 0, 0, nw, nh);
+      src = t; sx = 0; sy = 0; sw = nw; sh = nh;
+    }
+    c.drawImage(src, sx, sy, sw, sh, dx, dy, dw, dh);
+  }
+
+  let rToken = 0;
+  async function render() {
+    if (!current) return;
+    setOutSize();
+    metaEl.textContent = `${Math.round(current.w)}×${Math.round(current.h)} → ${OW}×${OH}`;
+    pwrap.style.aspectRatio = `${OW} / ${OH}`;
+    if (current.kind === 'gif') {
+      try { await renderGif(); } catch (e) { console.error(e); setStatus('Could not resize this GIF.', 'err'); }
+      updatePreviews();
+      return;
+    }
+    const t = ++rToken;
+    canvas.width = OW; canvas.height = OH;               // also clears
+    if (current.kind === 'svg') {
+      const { svg, vb } = current;
+      const k = Math.min(OW / vb[2], OH / vb[3]);
+      const dw = Math.max(1, Math.round(vb[2] * k)), dh = Math.max(1, Math.round(vb[3] * k));
+      svg.setAttribute('width', dw); svg.setAttribute('height', dh);
+      const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(svg)], { type: 'image/svg+xml;charset=utf-8' }));
+      try {
+        const img = await loadImage(url);
+        if (t !== rToken) return;
+        ctx.drawImage(img, Math.round((OW - dw) / 2), Math.round((OH - dh) / 2), dw, dh);
+      } finally { setTimeout(() => URL.revokeObjectURL(url), 1000); }
+    } else {
+      drawFitted(ctx, current.img, current.img.naturalWidth, current.img.naturalHeight);
+    }
+    if (current.note) setStatus(current.note, 'warn');
+    updatePreviews();
+  }
+
+  // Three previews: the output stretched into each place's box (that is what Scratch does).
+  function updatePreviews() {
+    if (purpose !== 'thumb' || !current) return;
+    document.querySelectorAll('.pv').forEach(pv => {
+      pv.classList.toggle('on', pv.dataset.t === target);
+      const box = pv.querySelector('.box');
+      let el;
+      if (current.kind === 'gif') { el = document.createElement('img'); el.alt = ''; el.src = gifprev.src; }
+      else { el = document.createElement('canvas'); el.width = OW; el.height = OH; el.getContext('2d').drawImage(canvas, 0, 0); }
+      box.replaceChildren(el);
+    });
+    targetsEl.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.t === target)));
+  }
+
+  seg.addEventListener('click', async e => {
+    const b = e.target.closest('button'); if (!b) return;
+    mode = b.dataset.mode;
+    seg.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+    setStatus('');
+    await render();
+  });
+  targetsEl.addEventListener('click', async e => {
+    const b = e.target.closest('button'); if (!b) return;
+    target = b.dataset.t;
+    setStatus('');
+    await render();
+  });
+
+  // ---------- GIF encoding ----------
   let gifToken = 0;
   async function encodeGif(lib, colors, skip, token) {
     const { GIFEncoder, quantize, applyPalette } = lib;
     const enc = GIFEncoder();
-    const oc = document.createElement('canvas'); oc.width = oc.height = SIZE;
+    const oc = document.createElement('canvas'); oc.width = OW; oc.height = OH;
     const ox = oc.getContext('2d', { willReadFrequently: true });
     const fr = current.frames;
     for (let i = 0; i < fr.length; i += skip) {
       if (token !== gifToken) return null;
       let delay = 0; for (let j = i; j < Math.min(i + skip, fr.length); j++) delay += fr[j].delay;
-      ox.clearRect(0, 0, SIZE, SIZE);
+      ox.clearRect(0, 0, OW, OH);
       drawFitted(ox, fr[i].canvas, fr[i].canvas.width, fr[i].canvas.height);
-      const data = ox.getImageData(0, 0, SIZE, SIZE).data;
+      const data = ox.getImageData(0, 0, OW, OH).data;
       const palette = quantize(data, colors, { format: 'rgba4444', oneBitAlpha: true });
       const index = applyPalette(data, palette, 'rgba4444');
       const ti = palette.findIndex(c => c[3] === 0);
-      enc.writeFrame(index, SIZE, SIZE, { palette, delay, transparent: ti >= 0, transparentIndex: ti >= 0 ? ti : 0, dispose: 2 });
+      enc.writeFrame(index, OW, OH, { palette, delay, transparent: ti >= 0, transparentIndex: ti >= 0 ? ti : 0, dispose: 2 });
       await new Promise(r => setTimeout(r));
     }
     enc.finish();
@@ -308,13 +484,12 @@
     const token = ++gifToken;
     setStatus('Resizing GIF…');
     const lib = await import(CDN_GIFENC);
-    // Try full quality first; if over 512 KB, reduce colors, then drop frames.
     const attempts = [[256, 1], [128, 1], [64, 1], [64, 2], [32, 2], [32, 3], [16, 4]];
     let blob = null;
     for (let k = 0; k < attempts.length; k++) {
       if (k > 0) setStatus('Compressing GIF to fit 512 KB…');
       blob = await encodeGif(lib, attempts[k][0], attempts[k][1], token);
-      if (!blob) return; // superseded
+      if (!blob) return;
       if (blob.size <= LIMIT) break;
     }
     current.outBlob = blob;
@@ -323,13 +498,12 @@
     if (blob.size > LIMIT) setStatus('Could not get this GIF under 512 KB.', 'warn'); else setStatus('');
   }
 
-  // ---------- 512 KB limit for PNG output ----------
+  // ---------- 512 KB limit for still output ----------
   const toBlob = (c, type, q) => new Promise(r => c.toBlob(r, type, q));
 
   async function jpegUnder(limit) {
-    // flatten onto white (only used when image is opaque, or as a fallback)
-    const flat = document.createElement('canvas'); flat.width = flat.height = SIZE;
-    const fx = flat.getContext('2d'); fx.fillStyle = '#fff'; fx.fillRect(0, 0, SIZE, SIZE); fx.drawImage(canvas, 0, 0);
+    const flat = document.createElement('canvas'); flat.width = OW; flat.height = OH;
+    const fx = flat.getContext('2d'); fx.fillStyle = '#fff'; fx.fillRect(0, 0, OW, OH); fx.drawImage(canvas, 0, 0);
     let lo = 0.3, hi = 0.95, best = null;
     for (let i = 0; i < 7; i++) {
       const q = (lo + hi) / 2, b = await toBlob(flat, 'image/jpeg', q);
@@ -349,26 +523,25 @@
     return out;
   }
   async function indexedPng(index, palette) {
-    const raw = new Uint8Array(SIZE * (SIZE + 1));
-    for (let y = 0; y < SIZE; y++) raw.set(index.subarray(y * SIZE, (y + 1) * SIZE), y * (SIZE + 1) + 1);
+    const raw = new Uint8Array(OH * (OW + 1));
+    for (let y = 0; y < OH; y++) raw.set(index.subarray(y * OW, (y + 1) * OW), y * (OW + 1) + 1);
     const z = new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer());
     const ihdr = new Uint8Array(13), dv = new DataView(ihdr.buffer);
-    dv.setUint32(0, SIZE); dv.setUint32(4, SIZE); ihdr[8] = 8; ihdr[9] = 3;
+    dv.setUint32(0, OW); dv.setUint32(4, OH); ihdr[8] = 8; ihdr[9] = 3;
     const plte = new Uint8Array(palette.length * 3), trns = new Uint8Array(palette.length);
     palette.forEach((c, i) => { plte[i * 3] = c[0]; plte[i * 3 + 1] = c[1]; plte[i * 3 + 2] = c[2]; trns[i] = c[3] === undefined ? 255 : c[3]; });
     return new Blob([new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('PLTE', plte), chunk('tRNS', trns), chunk('IDAT', z), chunk('IEND', new Uint8Array(0))], { type: 'image/png' });
   }
 
-  // Returns {blob, ext} no larger than 512 KB where possible.
   async function getOutput() {
     if (current.kind === 'gif') return { blob: current.outBlob, ext: 'gif' };
     const png = await toBlob(canvas, 'image/png');
     if (!png || png.size <= LIMIT) return { blob: png, ext: 'png' };
-    const data = ctx.getImageData(0, 0, SIZE, SIZE).data;
+    const data = ctx.getImageData(0, 0, OW, OH).data;
     let opaque = true;
     for (let i = 3; i < data.length; i += 4) if (data[i] !== 255) { opaque = false; break; }
-    if (opaque) return { blob: await jpegUnder(LIMIT), ext: 'jpg' };   // photos: high-quality JPEG
-    try {                                                              // transparency: keep PNG, reduce colors
+    if (opaque) return { blob: await jpegUnder(LIMIT), ext: 'jpg' };
+    try {
       const { quantize, applyPalette } = await import(CDN_GIFENC);
       let out = null;
       for (const n of [256, 128, 64, 32, 16]) {
@@ -380,56 +553,6 @@
     } catch (e) { console.error(e); return { blob: await jpegUnder(LIMIT), ext: 'jpg' }; }
   }
 
-  function loadImage(url) {
-    return new Promise((res, rej) => {
-      const img = new Image();
-      img.onload = () => res(img);
-      img.onerror = () => rej(new Error('That image could not be read.'));
-      img.src = url;
-    });
-  }
-
-  // ---------- Render ----------
-  function drawFitted(c, img, w, h) {
-    c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high';
-    let sx = 0, sy = 0, sw = w, sh = h, dx = 0, dy = 0, dw, dh;
-    if (mode === 'fill') {
-      const m = Math.min(w, h);
-      sx = (w - m) / 2; sy = (h - m) / 2; sw = sh = m; dw = dh = SIZE;
-    } else {
-      const k = Math.min(SIZE / w, SIZE / h);
-      dw = Math.max(1, Math.round(w * k)); dh = Math.max(1, Math.round(h * k));
-      dx = Math.round((SIZE - dw) / 2); dy = Math.round((SIZE - dh) / 2);
-    }
-    let src = img;
-    while (sw / 2 >= dw && sh / 2 >= dh) {
-      const nw = Math.ceil(sw / 2), nh = Math.ceil(sh / 2);
-      const t = document.createElement('canvas'); t.width = nw; t.height = nh;
-      const tc = t.getContext('2d'); tc.imageSmoothingQuality = 'high';
-      tc.drawImage(src, sx, sy, sw, sh, 0, 0, nw, nh);
-      src = t; sx = 0; sy = 0; sw = nw; sh = nh;
-    }
-    c.drawImage(src, sx, sy, sw, sh, dx, dy, dw, dh);
-  }
-
-  async function render() {
-    if (!current) return;
-    if (current.kind === 'gif') { try { await renderGif(); } catch (e) { console.error(e); setStatus('Could not resize this GIF.', 'err'); } return; }
-    ctx.clearRect(0, 0, SIZE, SIZE);
-    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
-    const { img } = current;
-    if (current.kind === 'svg') { ctx.drawImage(img, 0, 0, SIZE, SIZE); return; }
-    drawFitted(ctx, img, img.naturalWidth, img.naturalHeight);
-  }
-
-  seg.addEventListener('click', e => {
-    const b = e.target.closest('button'); if (!b) return;
-    mode = b.dataset.mode;
-    seg.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
-    render();
-    setStatus('');
-  });
-
   // ---------- Download ----------
   $('dl').addEventListener('click', () => download(false));
 
@@ -437,13 +560,10 @@
     if (!current) return;
     const { blob, ext } = await getOutput();
     if (!blob) { if (current.kind !== 'gif') setStatus('Could not create the image.', 'err'); return; }
-    const filename = `${current.base}-500x500.${ext}`;
+    const filename = `${current.base}-${OW}x${OH}.${ext}`;
     if (downloads) {
-      try {
-        await downloads.save({ filename, data: blob });
-        setStatus('');
-        return;
-      } catch (e) {
+      try { await downloads.save({ filename, data: blob }); return; }
+      catch (e) {
         if (e && e.code === 'declined') { setStatus('Cancelled. Press Download to save.', 'warn'); return; }
         if (e && e.code === 'host_unavailable') { setStatus('This view cannot save files. Open in a browser.', 'err'); return; }
       }
@@ -454,10 +574,7 @@
       a.href = url; a.download = filename;
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 5000);
-      setStatus('');
-    } catch (e) {
-      setStatus('Download blocked. Press Download.', 'warn');
-    }
+    } catch (e) { setStatus('Download blocked. Press Download.', 'warn'); }
   }
 })();
 </script>
